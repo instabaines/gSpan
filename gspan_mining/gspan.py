@@ -217,6 +217,9 @@ class gSpan(object):
                   'Set max_num_vertices = min_num_vertices.')
             self._max_num_vertices = self._min_num_vertices
         self._report_df = pd.DataFrame()
+        # NEW: container for structured results
+        # each entry will be a dict with graph, support, etc.
+        self.results = []
 
     def time_stats(self):
         """Print stats of time."""
@@ -314,6 +317,7 @@ class gSpan(object):
             self._DFScode.append(DFSedge(0, 1, vevlb))
             self._subgraph_mining(projected)
             self._DFScode.pop()
+        return self
 
     def _get_support(self, projected):
         return len(set([pdfs.gid for pdfs in projected]))
@@ -327,27 +331,46 @@ class gSpan(object):
         self._frequent_subgraphs.append(copy.copy(self._DFScode))
         if self._DFScode.get_num_vertices() < self._min_num_vertices:
             return
+
         g = self._DFScode.to_graph(gid=next(self._counter),
                                    is_undirected=self._is_undirected)
         display_str = g.display()
         print('\nSupport: {}'.format(self._support))
 
-        # Add some report info to pandas dataframe "self._report_df".
-        self._report_df = self._report_df.append(
-            pd.DataFrame(
-                {
-                    'support': [self._support],
-                    'description': [display_str],
-                    'num_vert': self._DFScode.get_num_vertices()
-                },
-                index=[int(repr(self._counter)[6:-1])]
-            )
+        # keep the pandas table as you already do
+        self._report_df = pd.concat(
+            [
+                self._report_df,
+                pd.DataFrame(
+                    {
+                        'support': [self._support],
+                        'description': [display_str],
+                        'num_vert': self._DFScode.get_num_vertices()
+                    },
+                    index=[int(repr(self._counter)[6:-1])]
+                )
+            ]
         )
+
+        # NEW: store a structured record for this pattern
+        where_graph_ids = list(set([p.gid for p in projected])) if self._where else None
+        self.results.append(
+            {
+                "dfs_code": copy.copy(self._DFScode),
+                "graph": g,
+                "support": self._support,
+                "num_vertices": self._DFScode.get_num_vertices(),
+                "where": where_graph_ids,
+                "description": display_str,
+            }
+        )
+
         if self._visualize:
             g.plot()
         if self._where:
-            print('where: {}'.format(list(set([p.gid for p in projected]))))
+            print('where: {}'.format(where_graph_ids))
         print('\n-----------------\n')
+
 
     def _get_forward_root_edges(self, g, frm):
         result = []
